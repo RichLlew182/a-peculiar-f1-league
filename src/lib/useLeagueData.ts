@@ -129,13 +129,10 @@ export function useLeagueData(seasonId: string = CURRENT_SEASON): LeagueState {
       setSource('live')
       setError(null)
       setLastChecked(new Date())
-      // Scores are typed in player by player. Until everyone has one, a half-filled race would shoot the
-      // first player to the top, so keep showing the last complete data and say what we're waiting for.
-      if (parsed.pending) {
-        setWaiting({ race: parsed.pending.race, scored: parsed.pending.of - parsed.pending.missing.length, of: parsed.pending.of })
-        return
-      }
-      setWaiting(null)
+      // A half-scored race is left out of the parsed data (see parseLeague); everything before it still comes in.
+      setWaiting(
+        parsed.pending ? { race: parsed.pending.race, scored: parsed.pending.of - parsed.pending.missing.length, of: parsed.pending.of } : null,
+      )
       if (changed) {
         rawRef.current = next
         writeCache(season.id, next)

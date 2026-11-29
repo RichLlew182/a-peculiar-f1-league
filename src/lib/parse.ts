@@ -144,6 +144,10 @@ export function parseHistory(csv: string, leaderboardNames: string[]): Race[] {
       const g = rawGain.startsWith('--') ? -parseNum(rawGain) : parseNum(rawGain)
       if (!Number.isNaN(g)) gains[player] = g
     }
+    // Players with no score yet: a blank cell, or a race score of exactly 0 (real scores are never 0)
+    const absent = cols.map((c) => nameMap.get(c.name) ?? c.name).filter((p) => gains[p] === undefined || gains[p] === 0 || totals[p] === undefined)
+    // all absent = not raced yet; none absent = fully scored; in between = scores still being added
+    const missing = absent.length > 0 && absent.length < cols.length ? absent : []
     // A race counts once someone has points (a sheet that pre-fills zeros is still "not raced yet")
     const complete = Object.values(totals).some((t) => t > 0)
     races.push({
@@ -153,6 +157,7 @@ export function parseHistory(csv: string, leaderboardNames: string[]): Race[] {
       complete,
       totals,
       gains,
+      missing,
       ranks: {},
       moves: {},
     })
@@ -262,5 +267,7 @@ export function parseLeague(leaderboardCsv: string, historyCsv: string, coloursC
   const completed = races.filter((r) => r.complete)
   // Before the first race the sheet may have no budget yet: everyone starts on £100m
   if (completed.length === 0) for (const p of players) if (!(p.budget > 0)) p.budget = START_BUDGET
-  return { players, colours, races, completed, playerNames, chipUses }
+  const half = races.find((r) => r.missing.length > 0)
+  const pending = half ? { race: half.name, missing: half.missing, of: playerNames.length } : null
+  return { players, colours, races, completed, playerNames, chipUses, pending }
 }

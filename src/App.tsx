@@ -180,7 +180,9 @@ function SeasonView({
   const finished = !next && !!latest
   const status = season.archived
     ? 'Archived season'
-    : state.source === 'live'
+    : state.waiting
+      ? 'Scores are being added…'
+      : state.source === 'live'
       ? `Synced ${state.lastChecked ? ago(state.lastChecked) : ''}`
       : state.source === 'offline'
         ? 'Couldn’t reach the sheet. Showing the last saved scores.'

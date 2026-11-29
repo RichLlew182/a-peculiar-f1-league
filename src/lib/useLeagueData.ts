@@ -21,6 +21,8 @@ export interface LeagueState {
   lastUpdated: Date | null
   /** briefly true after a refresh brought in new data */
   justUpdated: boolean
+  /** set while the sheet has some but not all scores for a race; the page keeps showing the last complete data */
+  waiting: { race: string; scored: number; of: number } | null
   refresh: () => void
 }
 
@@ -95,6 +97,7 @@ export function useLeagueData(seasonId: string = CURRENT_SEASON): LeagueState {
   const [lastChecked, setLastChecked] = useState<Date | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [justUpdated, setJustUpdated] = useState(false)
+  const [waiting, setWaiting] = useState<LeagueState['waiting']>(null)
 
   const rawRef = useRef<Raw>(initial.current.raw)
   const inFlight = useRef(false)
@@ -126,6 +129,13 @@ export function useLeagueData(seasonId: string = CURRENT_SEASON): LeagueState {
       setSource('live')
       setError(null)
       setLastChecked(new Date())
+      // Scores are typed in player by player. Until everyone has one, a half-filled race would shoot the
+      // first player to the top, so keep showing the last complete data and say what we're waiting for.
+      if (parsed.pending) {
+        setWaiting({ race: parsed.pending.race, scored: parsed.pending.of - parsed.pending.missing.length, of: parsed.pending.of })
+        return
+      }
+      setWaiting(null)
       if (changed) {
         rawRef.current = next
         writeCache(season.id, next)
@@ -164,5 +174,5 @@ export function useLeagueData(seasonId: string = CURRENT_SEASON): LeagueState {
 
   const refresh = useCallback(() => void check(true), [check])
 
-  return { data, error, source, checking, lastChecked, lastUpdated, justUpdated, refresh }
+  return { data, error, source, checking, lastChecked, lastUpdated, justUpdated, waiting, refresh }
 }

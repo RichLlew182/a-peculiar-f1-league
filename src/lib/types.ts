@@ -45,6 +45,8 @@ export interface Race {
   totals: Record<string, number>
   /** points scored in this race keyed by player name */
   gains: Record<string, number>
+  /** players still missing a score while others already have one (empty once everyone is in, or before anyone is) */
+  missing: string[]
   /** rank after this race (1 = leader) keyed by player name */
   ranks: Record<string, number>
   /** rank change versus the previous race (positive = moved up) */
@@ -80,6 +82,8 @@ export interface LeagueData {
   playerNames: string[]
   /** from the Chip Usage tab; empty if that tab isn't available */
   chipUses: ChipUse[]
+  /** set while a race has scores for some players but not all of them yet */
+  pending: { race: string; missing: string[]; of: number } | null
 }
 
 export interface Highlight {

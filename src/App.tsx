@@ -6,6 +6,7 @@ import { ProgressChart } from './components/ProgressChart'
 import { RaceList } from './components/RaceList'
 import { Standings } from './components/Standings'
 import { Stats } from './components/Stats'
+import { trackRoute } from './lib/analytics'
 import { ago } from './lib/format'
 import { hashFor, parseHash, TABS, type Route, type Tab } from './lib/route'
 import { SeasonContext } from './lib/SeasonContext'
@@ -48,6 +49,10 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  useEffect(() => {
+    trackRoute(route)
+  }, [route.season, route.tab, route.player]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (t: Tab) => {
     setRoute({ season: route.season, tab: t })
@@ -111,7 +116,7 @@ function SeasonPicker({ current, onPick }: { current: string; onPick: (id: strin
       </button>
       {open && (
         <ul className="season-menu" role="listbox" aria-label="Season">
-          {SEASONS.map((s) => (
+          {[...SEASONS].reverse().map((s) => (
             <li key={s.id} role="option" aria-selected={s.id === current}>
               <button
                 type="button"
@@ -175,7 +180,9 @@ function SeasonView({
   const finished = !next && !!latest
   const status = season.archived
     ? 'Archived season'
-    : state.source === 'live'
+    : state.waiting
+      ? 'Scores are being added…'
+      : state.source === 'live'
       ? `Synced ${state.lastChecked ? ago(state.lastChecked) : ''}`
       : state.source === 'offline'
         ? 'Couldn’t reach the sheet. Showing the last saved scores.'

@@ -65,7 +65,12 @@ export function parseLeaderboard(csv: string): Player[] {
     })
   }
 
-  // Derive rank and gaps from points so they can never disagree with the totals.
+  rankPlayers(players)
+  return players
+}
+
+/** Derive rank and gaps from points so they can never disagree with the totals. */
+function rankPlayers(players: Player[]) {
   players.sort((a, b) => b.points - a.points)
   const lead = players[0]?.points ?? 0
   players.forEach((p, i) => {
@@ -73,7 +78,6 @@ export function parseLeaderboard(csv: string): Player[] {
     p.leaderGap = p.points - lead
     p.gap = i === 0 ? 0 : p.points - players[i - 1].points
   })
-  return players
 }
 
 /**
@@ -144,6 +148,10 @@ export function parseHistory(csv: string, leaderboardNames: string[]): Race[] {
       const g = rawGain.startsWith('--') ? -parseNum(rawGain) : parseNum(rawGain)
       if (!Number.isNaN(g)) gains[player] = g
     }
+    // Players with no score yet: a blank cell, or a race score of exactly 0 (real scores are never 0)
+    const absent = cols.map((c) => nameMap.get(c.name) ?? c.name).filter((p) => gains[p] === undefined || gains[p] === 0 || totals[p] === undefined)
+    // all absent = not raced yet; none absent = fully scored; in between = scores still being added
+    const missing = absent.length > 0 && absent.length < cols.length ? absent : []
     // A race counts once someone has points (a sheet that pre-fills zeros is still "not raced yet")
     const complete = Object.values(totals).some((t) => t > 0)
     races.push({
@@ -153,6 +161,7 @@ export function parseHistory(csv: string, leaderboardNames: string[]): Race[] {
       complete,
       totals,
       gains,
+      missing,
       ranks: {},
       moves: {},
     })
@@ -259,8 +268,19 @@ export function parseLeague(leaderboardCsv: string, historyCsv: string, coloursC
   } catch {
     /* the chip tab is optional */
   }
+  // Scores are typed in player by player: from the first race that has only some players' scores, treat
+  // that race (and anything after it) as not run yet, and take everyone's points from the last full race,
+  // so one player's score can't send them to the top before the rest are in.
+  const half = races.findIndex((r) => r.missing.length > 0)
+  if (half >= 0) {
+    races.slice(half).forEach((r) => (r.complete = false))
+    const last = [...races.slice(0, half)].reverse().find((r) => r.complete)
+    for (const p of players) p.points = last ? (last.totals[p.name] ?? 0) : 0
+    rankPlayers(players)
+  }
   const completed = races.filter((r) => r.complete)
   // Before the first race the sheet may have no budget yet: everyone starts on £100m
   if (completed.length === 0) for (const p of players) if (!(p.budget > 0)) p.budget = START_BUDGET
-  return { players, colours, races, completed, playerNames, chipUses }
+  const pending = half >= 0 ? { race: races[half].name, missing: races[half].missing, of: playerNames.length } : null
+  return { players, colours, races, completed, playerNames, chipUses, pending }
 }

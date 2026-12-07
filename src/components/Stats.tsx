@@ -94,7 +94,7 @@ export function Stats({ data, conceal = false }: { data: LeagueData; conceal?: b
           </div>
           <dl className="facts">
             {fun.map((h) => (
-              <Fact key={h.id} label={h.label} value={h.value} detail={h.detail} hidden={isHidden(h.id)} />
+              <Fact key={h.id} label={h.label} value={h.value} detail={h.detail} hidden={h.players.length > 0 && isHidden(h.id)} />
             ))}
           </dl>
         </section>

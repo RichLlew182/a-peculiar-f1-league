@@ -193,6 +193,140 @@ export function awards(data: LeagueData): Highlight[] {
     }
   }
 
+  out.push(...raceAwards(data))
+  return out
+}
+
+/** Awards tied to a particular country's race. They appear once that race has been scored. */
+function raceAwards(data: LeagueData): Highlight[] {
+  const out: Highlight[] = []
+  const done = data.completed
+  const find = (key: string) => {
+    const i = done.findIndex((r) => r.name.toLowerCase().includes(key))
+    return i < 0 ? null : { race: done[i], prev: i > 0 ? done[i - 1] : null }
+  }
+  const top = <T,>(items: T[], score: (x: T) => number) => {
+    if (items.length === 0) return []
+    const best = Math.max(...items.map(score))
+    return items.filter((x) => score(x) === best)
+  }
+  const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+  const gainsOf = (r: { gains: Record<string, number> }) => Object.entries(r.gains)
+  const movesOf = (r: { moves: Record<string, number> }) => Object.entries(r.moves ?? {})
+
+  // Mexico, Day of the Dead: below-average the weekend before, then the biggest bounce back
+  const mx = find('mexico')
+  if (mx?.prev) {
+    const prevGains = gainsOf(mx.prev)
+    const avg = prevGains.reduce((s, [, g]) => s + g, 0) / (prevGains.length || 1)
+    const risen = top(
+      prevGains
+        .filter(([p, g]) => g < avg && mx.race.gains[p] !== undefined)
+        .map(([p, g]) => ({ p, before: g, now: mx.race.gains[p], jump: mx.race.gains[p] - g })),
+      (x) => x.jump,
+    )
+    if (risen.length && risen[0].jump > 0) {
+      out.push({
+        id: 'award-race-mexico',
+        label: 'Back from the dead · Mexico',
+        value: `+${fmt(risen[0].jump)} pts`,
+        detail: risen.map((x) => `${x.p}: ${fmt(x.before)} at ${mx.prev!.name}, then ${fmt(x.now)} in Mexico`).join('; '),
+        players: risen.map((x) => x.p),
+      })
+    }
+  }
+
+  // Las Vegas: the jackpot
+  const lv = find('las vegas')
+  if (lv) {
+    const win = top(gainsOf(lv.race), ([, g]) => g)
+    if (win.length) {
+      out.push({
+        id: 'award-race-vegas',
+        label: 'Jackpot · Las Vegas',
+        value: `${fmt(win[0][1])} pts`,
+        detail: `${names(win.map(([p]) => p))} hit the jackpot`,
+        players: win.map(([p]) => p),
+      })
+    }
+  }
+
+  // Brazil: carnival, lots of people changing places
+  const br = find('brazil')
+  if (br) {
+    const mv = movesOf(br.race)
+    const changed = mv.filter(([, m]) => m !== 0).length
+    const big = top(mv, ([, m]) => Math.abs(m))
+    if (changed > 0 && big.length) {
+      out.push({
+        id: 'award-race-brazil',
+        label: 'Carnival · Brazil',
+        value: `${changed} of ${mv.length} moved`,
+        detail: `Most movement: ${names(big.map(([p]) => p))} (${big[0][1] > 0 ? 'up' : 'down'} ${Math.abs(big[0][1])})`,
+        players: big.map(([p]) => p),
+      })
+    }
+  }
+
+  // Monaco: no overtaking
+  const mc = find('monaco')
+  if (mc) {
+    const mv = movesOf(mc.race)
+    const changed = mv.filter(([, m]) => m !== 0).length
+    out.push({
+      id: 'award-race-monaco',
+      label: 'Processional · Monaco',
+      value: `${changed} of ${mv.length} moved`,
+      detail: 'Hard to overtake round the streets',
+      players: [],
+    })
+  }
+
+  // Japan: rising sun, the biggest climb
+  const jp = find('japan')
+  if (jp) {
+    const up = top(movesOf(jp.race), ([, m]) => m)
+    if (up.length && up[0][1] > 0) {
+      out.push({
+        id: 'award-race-japan',
+        label: 'Rising sun · Japan',
+        value: `${up[0][1]} places`,
+        detail: `${names(up.map(([p]) => p))} climbed the most`,
+        players: up.map(([p]) => p),
+      })
+    }
+  }
+
+  // Great Britain: rain stopped play, the biggest drop
+  const gb = find('great britain')
+  if (gb) {
+    const down = top(movesOf(gb.race), ([, m]) => -m)
+    if (down.length && down[0][1] < 0) {
+      out.push({
+        id: 'award-race-britain',
+        label: 'Rain stopped play · Great Britain',
+        value: `${-down[0][1]} places`,
+        detail: `${names(down.map(([p]) => p))} dropped the most`,
+        players: down.map(([p]) => p),
+      })
+    }
+  }
+
+  // Abu Dhabi: the season finale
+  const ad = find('abu dhabi')
+  if (ad) {
+    const win = top(gainsOf(ad.race), ([, g]) => g)
+    if (win.length) {
+      out.push({
+        id: 'award-race-abudhabi',
+        label: 'Season finale · Abu Dhabi',
+        value: `${fmt(win[0][1])} pts`,
+        detail: `${names(win.map(([p]) => p))} signed off with the best weekend`,
+        players: win.map(([p]) => p),
+      })
+    }
+  }
+
   return out
 }
 

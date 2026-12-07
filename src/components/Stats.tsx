@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { fmt, textOn } from '../lib/format'
-import { chipHighlights, highlights, ownership, playerStats } from '../lib/stats'
+import { awards, chipHighlights, highlights, ownership, playerStats } from '../lib/stats'
 import { CHIPS, type LeagueData } from '../lib/types'
 
 function Bars({ items, max, unit }: { items: { code: string; owners: number }[]; max: number; unit: string }) {
@@ -56,6 +56,7 @@ export function Stats({ data, conceal = false }: { data: LeagueData; conceal?: b
   if (data.completed.length === 0) return <p className="empty">Stats appear after the first race is scored.</p>
   const hl = highlights(data)
   const chipFacts = chipHighlights(data)
+  const fun = awards(data)
   const ps = playerStats(data).sort((a, b) => b.raceWins - a.raceWins || b.avgPerRace - a.avgPerRace)
   const own = ownership(data)
   const n = data.players.length
@@ -84,6 +85,20 @@ export function Stats({ data, conceal = false }: { data: LeagueData; conceal?: b
           ))}
         </dl>
       </section>
+
+      {fun.length > 0 && (
+        <section aria-labelledby="aw-h">
+          <div className="section-head">
+            <h2 id="aw-h">Awards</h2>
+            <p className="legend-note">Just for fun</p>
+          </div>
+          <dl className="facts">
+            {fun.map((h) => (
+              <Fact key={h.id} label={h.label} value={h.value} detail={h.detail} hidden={isHidden(h.id)} />
+            ))}
+          </dl>
+        </section>
+      )}
 
       {chipFacts.length > 0 && (
         <section aria-labelledby="chip-h">

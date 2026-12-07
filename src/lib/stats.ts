@@ -59,6 +59,143 @@ export function ownership(data: LeagueData) {
   }
 }
 
+/** Light-hearted awards, all worked out from the weekly scores and the current teams. */
+export function awards(data: LeagueData): Highlight[] {
+  const out: Highlight[] = []
+  const done = data.completed
+  if (done.length < 3) return out
+  const names = data.players.map((p) => p.name)
+  const join = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+  const pickBest = <T,>(items: T[], score: (x: T) => number, dir: 1 | -1) => {
+    if (items.length === 0) return []
+    const best = Math.max(...items.map((x) => dir * score(x)))
+    return items.filter((x) => dir * score(x) === best)
+  }
+
+  // Consistency: how much each player's weekly score swings around their own average
+  const spread = names
+    .map((name) => {
+      const g = done.map((r) => r.gains[name]).filter((v): v is number => v !== undefined)
+      const avg = g.reduce((a, b) => a + b, 0) / (g.length || 1)
+      const sd = Math.sqrt(g.reduce((a, b) => a + (b - avg) ** 2, 0) / (g.length || 1))
+      return { name, avg, sd: Math.round(sd) }
+    })
+    .filter((x) => x.sd > 0 || done.length > 0)
+  const steady = pickBest(spread, (x) => x.sd, -1)
+  if (steady.length) {
+    out.push({
+      id: 'award-consistent',
+      label: 'Mr Consistent',
+      value: `±${fmt(steady[0].sd)} pts`,
+      detail: `${join(steady.map((x) => x.name))}: the smallest swings from week to week`,
+      players: steady.map((x) => x.name),
+    })
+  }
+  const wild = pickBest(spread, (x) => x.sd, 1)
+  if (wild.length) {
+    out.push({
+      id: 'award-rollercoaster',
+      label: 'The Rollercoaster',
+      value: `±${fmt(wild[0].sd)} pts`,
+      detail: `${join(wild.map((x) => x.name))}: the biggest swings from week to week`,
+      players: wild.map((x) => x.name),
+    })
+  }
+
+  // Always the bridesmaid: most weekends finishing second on the weekend score
+  const seconds = new Map<string, number>()
+  for (const r of done) {
+    const vals = [...new Set(Object.values(r.gains))].sort((a, b) => b - a)
+    if (vals.length < 2) continue
+    for (const [player, g] of Object.entries(r.gains)) if (g === vals[1]) seconds.set(player, (seconds.get(player) ?? 0) + 1)
+  }
+  const bride = pickBest([...seconds.entries()], ([, c]) => c, 1)
+  if (bride.length && bride[0][1] > 0) {
+    out.push({
+      id: 'award-bridesmaid',
+      label: 'Always the bridesmaid',
+      value: `${bride[0][1]} second places`,
+      detail: `${join(bride.map(([n]) => n))}: most weekends as runner-up`,
+      players: bride.map(([n]) => n),
+    })
+  }
+
+  // Closest weekend between the top two scores
+  let photo: { a: string; b: string; race: string; margin: number } | null = null
+  for (const r of done) {
+    const s = Object.entries(r.gains).sort((x, y) => y[1] - x[1])
+    if (s.length < 2) continue
+    const margin = s[0][1] - s[1][1]
+    if (!photo || margin < photo.margin) photo = { a: s[0][0], b: s[1][0], race: r.name, margin }
+  }
+  if (photo) {
+    out.push({
+      id: 'award-photo-finish',
+      label: 'Photo finish',
+      value: photo.margin === 0 ? 'Dead heat' : `${fmt(photo.margin)} ${photo.margin === 1 ? 'pt' : 'pts'}`,
+      detail: photo.margin === 0 ? `${photo.a} and ${photo.b} at ${photo.race}` : `${photo.a} beat ${photo.b} at ${photo.race}`,
+      players: [photo.a, photo.b],
+    })
+  }
+
+  // Biggest climb and fall in the standings from one race to the next
+  const moves = done.flatMap((r) => Object.entries(r.moves ?? {}).map(([player, m]) => ({ player, m, race: r.name })))
+  const up = pickBest(moves, (x) => x.m, 1)
+  if (up.length && up[0].m > 0) {
+    out.push({
+      id: 'award-leap',
+      label: 'Biggest leap',
+      value: `${up[0].m} places`,
+      detail: up.map((x) => `${x.player} at ${x.race}`).join(', '),
+      players: up.map((x) => x.player),
+    })
+  }
+  const down = pickBest(moves, (x) => x.m, -1)
+  if (down.length && down[0].m < 0) {
+    out.push({
+      id: 'award-freefall',
+      label: 'Free fall',
+      value: `${-down[0].m} places`,
+      detail: down.map((x) => `${x.player} at ${x.race}`).join(', '),
+      players: down.map((x) => x.player),
+    })
+  }
+
+  // Current teams: who picked what nobody else did, and who picked the most alike
+  const picks = new Map(data.players.map((p) => [p.name, new Set([...p.drivers, ...p.constructors].map((x) => x.code))]))
+  const owners = new Map<string, number>()
+  for (const s of picks.values()) for (const c of s) owners.set(c, (owners.get(c) ?? 0) + 1)
+  if (picks.size > 1) {
+    const uniq = [...picks.entries()].map(([name, s]) => ({ name, k: [...s].filter((c) => owners.get(c) === 1).length }))
+    const hip = pickBest(uniq, (x) => x.k, 1)
+    if (hip.length && hip[0].k > 0) {
+      out.push({
+        id: 'award-hipster',
+        label: 'The Hipster',
+        value: `${hip[0].k} unique ${hip[0].k === 1 ? 'pick' : 'picks'}`,
+        detail: `${join(hip.map((x) => x.name))}: picks nobody else has right now`,
+        players: hip.map((x) => x.name),
+      })
+    }
+    const pairs: { a: string; b: string; k: number }[] = []
+    const list = [...picks.entries()]
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) pairs.push({ a: list[i][0], b: list[j][0], k: [...list[i][1]].filter((c) => list[j][1].has(c)).length })
+    const twins = pickBest(pairs, (x) => x.k, 1)
+    if (twins.length && twins[0].k > 0) {
+      out.push({
+        id: 'award-copycats',
+        label: 'The Copycats',
+        value: `${twins[0].k} of ${Math.max(...[...picks.values()].map((s) => s.size))} picks`,
+        detail: twins.slice(0, 3).map((x) => `${x.a} and ${x.b}`).join(', ') + ': the most alike teams right now',
+        players: twins.flatMap((x) => [x.a, x.b]),
+      })
+    }
+  }
+
+  return out
+}
+
 export function highlights(data: LeagueData): Highlight[] {
   const out: Highlight[] = []
   const done = data.completed

@@ -230,9 +230,11 @@ export function highlights(data: LeagueData): Highlight[] {
     })
   }
 
-  // Highest current budget (not for players whose Limitless chip makes the budget meaningless)
+  // Highest current budget (left out for anyone who played Limitless at the latest race or is about to, as it inflates the budget)
   const unlimited = unlimitedPlayers(data)
-  const budgets = data.players.filter((p) => !unlimited.has(p.name) && Number.isFinite(p.budget))
+  const lastRace = done[done.length - 1]
+  const justUsedLimitless = new Set(data.chipUses.filter((u) => u.chip === 'LL' && sameRace(u.race, lastRace.name)).map((u) => u.player))
+  const budgets = data.players.filter((p) => !unlimited.has(p.name) && !justUsedLimitless.has(p.name) && Number.isFinite(p.budget))
   if (budgets.length > 0) {
     const top = Math.max(...budgets.map((p) => p.budget))
     const richest = budgets.filter((p) => p.budget === top)
